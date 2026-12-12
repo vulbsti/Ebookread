@@ -25,6 +25,7 @@ install -Dm644 "$HERE/copyright" "$DOC/copyright"
 sed "s/@VERSION@/$VERSION/; s/@DATE@/$(date -uR -d "@${SOURCE_DATE_EPOCH:-$(git -C "$SRC" log -1 --format=%ct 2>/dev/null || date +%s)}")/" \
   "$HERE/changelog.in" | gzip -9n > "$DOC/changelog.gz"
 chmod 644 "$DOC/changelog.gz"
+install -Dm644 "$HERE/lintian-overrides" "$STAGE/usr/share/lintian/overrides/ebookread"
 
 install -m755 "$HERE/postinst" "$HERE/prerm" "$STAGE/DEBIAN/"
 SIZE="$(du -sk --exclude=DEBIAN "$STAGE" | cut -f1)"

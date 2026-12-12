@@ -411,10 +411,9 @@ NO_FILE_ON_START = {"library"}
 
 # ---------------------------------------------------------------- runner
 
-def main() -> int:
-    name, out_path, *book_args = sys.argv[1:]
-    books = [Path(b).resolve() for b in book_args]
-    out: dict = {"scenario": name}
+def run(scenario, out_path: str | Path, books: list[Path], open_first: bool = True) -> int:
+    """Runs one scenario generator against a fresh app and writes its results to out_path."""
+    out: dict = {"scenario": getattr(scenario, "__name__", str(scenario))}
     app = EbookreadApp()
     # Never hand off to (or receive files from) another running Ebookread, e.g. the user's.
     app.set_flags(app.get_flags() | Gio.ApplicationFlags.NON_UNIQUE)
@@ -479,14 +478,20 @@ def main() -> int:
 
     def on_activate_late(_app) -> None:
         if state["gen"] is None:
-            state["gen"] = SCENARIOS[name](driver, books, out)
+            state["gen"] = scenario(driver, books, out)
             GLib.idle_add(lambda: advance() and False)
 
     app.connect("startup", on_startup)
     app.connect_after("activate", on_activate_late)
     app.connect_after("open", lambda a, *_: on_activate_late(a))
-    argv = [sys.argv[0]] if name in NO_FILE_ON_START else [sys.argv[0], str(books[0])]
+    argv = [sys.argv[0], str(books[0])] if open_first and books else [sys.argv[0]]
     return app.run(argv)
+
+
+def main() -> int:
+    name, out_path, *book_args = sys.argv[1:]
+    books = [Path(b).resolve() for b in book_args]
+    return run(SCENARIOS[name], out_path, books, open_first=name not in NO_FILE_ON_START)
 
 
 if __name__ == "__main__":

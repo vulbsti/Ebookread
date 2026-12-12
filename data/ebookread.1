@@ -1,0 +1,38 @@
+.TH EBOOKREAD 1 "2026-12-12" "Ebookread 0.3.0" "User Commands"
+.SH NAME
+ebookread \- read e-books comfortably
+.SH SYNOPSIS
+.B ebookread
+.RI [ FILE ...]
+.SH DESCRIPTION
+.B ebookread
+is a distraction-free e-book reader for EPUB, Kindle (MOBI and AZW3), FictionBook (FB2),
+comic book (CBZ) and PDF files. It keeps a library of your books and remembers where you
+stopped reading in each one.
+.PP
+With no arguments it opens the library. Each
+.I FILE
+given is added to the library, and the first one is opened at the place you last stopped
+reading it. If Ebookread is already running, the book opens in that window.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show the standard GTK application options and exit.
+.SH FILES
+.TP
+.I ~/.local/share/ebookread/
+The library database, cover thumbnails and reading positions.
+.TP
+.I ~/.config/ebookread/settings.json
+Reading settings: theme, typography, layout and colour adjustments.
+.SH ENVIRONMENT
+.TP
+.B EBOOKREAD_DEBUG
+When set, the reader page's console messages are printed and the WebKit inspector is enabled.
+.SH SEE ALSO
+Keyboard shortcuts are listed in the app: press
+.B F1
+or
+.BR Ctrl+? .
+.PP
+https://github.com/vulbsti/Ebookread

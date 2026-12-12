@@ -33,3 +33,5 @@ install -Dm644 "$SRC/data/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg" \
   "$PREFIX/share/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg"
 install -Dm644 "$SRC/LICENSE" "$PREFIX/share/licenses/$APP_ID/LICENSE"
 install -Dm644 "$SRC/epubread/web/foliate-js/LICENSE" "$PREFIX/share/licenses/$APP_ID/foliate-js.LICENSE"
+mkdir -p "$PREFIX/share/man/man1"
+gzip -9n -c "$SRC/data/ebookread.1" > "$PREFIX/share/man/man1/ebookread.1.gz"

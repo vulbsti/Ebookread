@@ -21,7 +21,7 @@
                 {
                     "type": "dir",
                     "path": "../..",
-                    "skip": [".git", ".venv", ".pytest_cache", "tests", "docs", "build-dir", ".flatpak-builder", "repo"]
+                    "skip": [".git", ".github", ".venv", ".pytest_cache", "tests", "docs", "build", "dist", "build-dir", ".flatpak-builder", "repo"]
                 }
             ]
         }
