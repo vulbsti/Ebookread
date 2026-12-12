@@ -62,3 +62,11 @@ eread/
 # Project specific
 debug.log
 ~/.epubread/
+# Local
+.venv/
+.pytest_cache/
+*.tmp
+build-dir/
+.flatpak-builder/
+repo/
+*.flatpak

@@ -1,0 +1,28 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, gtk4-rewrite]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Unit and integration tests (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK 4, Libadwaita and WebKitGTK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 \
+            python3-pytest xvfb xauth fonts-dejavu-core
+      - name: Let WebKit start its sandboxed web process
+        # Ubuntu 24.04 blocks unprivileged user namespaces, which WebKit's bubblewrap
+        # sandbox needs; lift that on this throwaway runner rather than disabling the sandbox.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run tests
+        run: xvfb-run -a -s "-screen 0 1400x1000x24" /usr/bin/python3 -m pytest tests -p no:cacheprovider

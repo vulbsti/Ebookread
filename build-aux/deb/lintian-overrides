@@ -1,0 +1,3 @@
+# pdf.js loads these fonts by URL from the reader's own ebookread:// origin, which serves only
+# files inside the app folder; a symlink to fonts-liberation would be refused.
+ebookread: duplicate-font-file also in (fonts-liberation) [usr/share/ebookread/epubread/web/foliate-js/vendor/pdfjs/standard_fonts/*]
