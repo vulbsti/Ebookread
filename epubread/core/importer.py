@@ -12,8 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import sandbox
 from .book_parser import SUPPORTED_EXTENSIONS, ParsedMetadata, extract_book_metadata
-from .db import BookRecord, LibraryDB
+from .db import BookRecord, LibraryDB, compute_file_hash
 
 MAX_FILES = 20000
 
@@ -24,6 +25,7 @@ class ImportReport:
     refreshed: list[BookRecord] = field(default_factory=list)   # same path, already in library
     relinked: list[BookRecord] = field(default_factory=list)    # moved file found again
     duplicates: list[Path] = field(default_factory=list)        # same book at another path
+    twins: list[BookRecord] = field(default_factory=list)       # the library's copy of each duplicate
     failed: list[tuple[Path, str]] = field(default_factory=list)
     cancelled: bool = False
 
@@ -73,7 +75,14 @@ def collect_paths(paths: list[Path]) -> list[Path]:
     return found
 
 
-def store(db: LibraryDB, meta: ParsedMetadata, report: ImportReport) -> None:
+def extract(path: Path, copy_to: Path | None = None) -> ParsedMetadata:
+    """Worker-thread part: optionally copy the file into the library folder, then read it."""
+    if copy_to is not None:
+        path = sandbox.keep_copy(path, compute_file_hash(path), copy_to)
+    return extract_book_metadata(path)
+
+
+def store(db: LibraryDB, meta: ParsedMetadata, report: ImportReport, copy_to: Path | None = None) -> None:
     """Main-thread decision for one extracted file."""
     path = Path(meta.file_path)
     existing = db.get_book_by_path(path)
@@ -88,6 +97,9 @@ def store(db: LibraryDB, meta: ParsedMetadata, report: ImportReport) -> None:
             return
         if twins:
             report.duplicates.append(path)
+            report.twins.append(twins[0])
+            if copy_to is not None:
+                sandbox.discard_copy(path, copy_to)  # the library already has this book elsewhere
             return
     rec = db.upsert_book(
         file_path=path, file_hash=meta.file_hash, file_format=meta.file_format,
@@ -96,12 +108,12 @@ def store(db: LibraryDB, meta: ParsedMetadata, report: ImportReport) -> None:
     (report.refreshed if existing else report.added).append(rec)
 
 
-def import_now(db: LibraryDB, paths: list[Path]) -> ImportReport:
-    """Synchronous import (tests, tiny imports)."""
+def import_now(db: LibraryDB, paths: list[Path], copy_to: Path | None = None) -> ImportReport:
+    """Synchronous import (tests, tiny imports). copy_to: keep copies there (see sandbox)."""
     report = ImportReport()
     for p in collect_paths(paths):
         try:
-            store(db, extract_book_metadata(p), report)
+            store(db, extract(p, copy_to), report, copy_to)
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop the rest
             report.failed.append((p, str(exc)))
     return report
@@ -116,8 +128,10 @@ class BackgroundImport:
         paths: list[Path],
         on_progress: Callable[[int, int], None],
         on_done: Callable[[ImportReport], None],
+        copy_to: Path | None = None,
     ) -> None:
         self._db = db
+        self._copy_to = copy_to
         self._paths = paths
         self._on_progress = on_progress
         self._on_done = on_done
@@ -141,7 +155,7 @@ class BackgroundImport:
                 self.report.cancelled = True
                 break
             try:
-                meta = extract_book_metadata(p)
+                meta = extract(p, self._copy_to)
                 GLib.idle_add(self._store, meta)
             except Exception as exc:  # noqa: BLE001
                 self.report.failed.append((p, str(exc)))
@@ -150,7 +164,7 @@ class BackgroundImport:
 
     def _store(self, meta: ParsedMetadata) -> bool:
         try:
-            store(self._db, meta, self.report)
+            store(self._db, meta, self.report, self._copy_to)
         except Exception as exc:  # noqa: BLE001
             self.report.failed.append((Path(meta.file_path), str(exc)))
         return False

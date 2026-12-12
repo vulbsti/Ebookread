@@ -270,3 +270,35 @@ def test_continue_reading_and_search_are_precise(books, tmp_path):
         assert b.id
     finally:
         db.close()
+
+
+def test_dropped_books_are_kept_as_library_copies(books, tmp_path):
+    """Flatpak drops arrive through a grant that ends at logout, so the library keeps a copy."""
+    from epubread.core import sandbox
+
+    assert sandbox.is_portal_path(Path("/run/user/1000/doc/ab12/book.epub"))
+    assert not sandbox.is_portal_path(Path("/home/me/book.epub"))
+    copies = tmp_path / "copies"
+    db = LibraryDB(tmp_path / "db.sqlite")
+    try:
+        first = import_now(db, [books["epub3.epub"], books["fixture.fb2"]], copy_to=copies)
+        kept = [Path(b.file_path) for b in first.added]
+        assert len(kept) == 2 and all(p.is_file() and sandbox.is_copy(p, copies) for p in kept)
+        assert {p.name for p in kept} == {"epub3.epub", "fixture.fb2"}  # names, and so fallback titles, survive
+
+        again = import_now(db, [books["epub3.epub"]], copy_to=copies)  # dropped again: same copy
+        assert [b.file_path for b in again.refreshed] == [str(kept[0])] and len(list(copies.iterdir())) == 2
+
+        shelf = tmp_path / "shelf"
+        shelf.mkdir()
+        shutil.copy(books["epub2.epub"], shelf / "epub2.epub")
+        import_now(db, [shelf / "epub2.epub"])  # already in the library at a real path...
+        dup = import_now(db, [books["epub2.epub"]], copy_to=copies)
+        assert len(dup.duplicates) == 1 and len(list(copies.iterdir())) == 2  # ...so no copy is left behind
+        assert dup.twins and dup.twins[0].file_path == str(shelf / "epub2.epub")  # "Open with" opens this one
+
+        sandbox.discard_copy(kept[0], copies)
+        sandbox.discard_copy(shelf / "epub2.epub", copies)  # outside the library folder: untouched
+        assert not kept[0].exists() and (shelf / "epub2.epub").exists()
+    finally:
+        db.close()

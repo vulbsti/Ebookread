@@ -11,6 +11,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gtk
 
 from .. import APP_NAME
+from ..core import sandbox
 from ..core.config import ConfigStore
 from ..core.db import BookRecord, LibraryDB
 from ..core.uri_server import BookResourceResolver
@@ -68,7 +69,11 @@ class MainWindow(Adw.ApplicationWindow):
     def open_path(self, path: Path) -> None:
         """Import (if needed) and open a file, e.g. from the command line or "Open with"."""
         if path.is_file():
-            self.library_view.import_paths([path], open_first=True)
+            # "Open with" reaches a Flatpak through a grant that ends at logout: keep a copy,
+            # unless this exact path is already a library book.
+            copy = sandbox.needs_copy(path) and self.db.get_book_by_path(path) is None
+            self.library_view.import_paths([path], open_first=True,
+                                           copy_to=sandbox.library_dir() if copy else None)
 
     def _open_book(self, book: BookRecord) -> None:
         fresh = self.db.get_book(book.id) or book

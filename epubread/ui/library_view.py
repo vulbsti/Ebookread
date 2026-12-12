@@ -13,6 +13,7 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Gsk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
+from ..core import sandbox
 from ..core.book_parser import SUPPORTED_EXTENSIONS
 from ..core.db import BookRecord, LibraryDB, compute_file_hash
 from ..core.importer import BackgroundImport, ImportReport, collect_paths, import_now
@@ -436,8 +437,11 @@ class LibraryView(Adw.NavigationPage):
         def forget(_t) -> None:
             # Once the chance to undo has passed, drop the cover thumbnail too.
             cover = snapshot.book.get("cover_path")
-            if not state["undone"] and cover and not self.db.cover_in_use(cover):
+            if state["undone"]:
+                return
+            if cover and not self.db.cover_in_use(cover):
                 Path(cover).unlink(missing_ok=True)
+            sandbox.discard_copy(snapshot.book["file_path"])  # only ever a copy we made
 
         toast.connect("button-clicked", undo)
         toast.connect("dismissed", forget)
@@ -449,7 +453,9 @@ class LibraryView(Adw.NavigationPage):
         paths = [Path(f.get_path()) for f in value.get_files() if f.get_path()]
         if not paths:
             return False
-        self.import_paths(paths)
+        # Dropped files reach a Flatpak through a grant that ends at logout: keep copies.
+        copy_to = sandbox.library_dir() if any(sandbox.needs_copy(p) for p in paths) else None
+        self.import_paths(paths, copy_to=copy_to)
         return True
 
     def _dialog_filters(self) -> Gio.ListStore:
@@ -487,16 +493,16 @@ class LibraryView(Adw.NavigationPage):
 
         dialog.select_folder(self.get_root(), None, done)
 
-    def import_paths(self, paths: list[Path], open_first: bool = False) -> None:
+    def import_paths(self, paths: list[Path], open_first: bool = False, copy_to: Path | None = None) -> None:
         small = len(paths) <= SYNC_IMPORT_LIMIT and all(p.is_file() for p in paths)
         if small:
-            self._finish_import(import_now(self.db, paths), open_first)
+            self._finish_import(import_now(self.db, paths, copy_to), open_first)
             return
         if self._import is not None:
             self.toast_overlay.add_toast(Adw.Toast.new("Already importing; try again when it finishes"))
             return
         self._open_after_import = open_first
-        self._import = BackgroundImport(self.db, paths, self._on_import_progress, self._on_import_done)
+        self._import = BackgroundImport(self.db, paths, self._on_import_progress, self._on_import_done, copy_to)
         self.import_label.set_text("Looking for books…")
         self.import_bar.set_fraction(0.0)
         self.import_revealer.set_reveal_child(True)
@@ -522,8 +528,11 @@ class LibraryView(Adw.NavigationPage):
             toast.set_title(f"{text}: {names}{'…' if len(report.failed) > 3 else ''}")
         self.toast_overlay.add_toast(toast)
         self.last_report = report
-        if open_first and report.books:
-            self.open_book(report.books[0])
+        if open_first:
+            # A file the library already has elsewhere opens that book instead.
+            target = (report.books or report.twins or [None])[0]
+            if target is not None:
+                self.open_book(target)
 
 
 __all__ = ["LibraryView", "BookCard", "ContinueCard", "collect_paths"]
