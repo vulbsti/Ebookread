@@ -1,0 +1,72 @@
+name: Release
+
+# Push an annotated tag vX.Y.Z (its message becomes the release notes). This builds the
+# .deb and the Flatpak bundle, checksums them, and publishes the GitHub release that
+# install.sh downloads from.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        run: |
+          app="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' epubread/__init__.py)"
+          [ "v$app" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but epubread/__init__.py says $app"; exit 1; }
+      - run: build-aux/deb/build-deb.sh
+      - name: Install on a clean runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./dist/ebookread_*_all.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/ebookread_*_all.deb
+
+  flatpak:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@933e9e8ca36e85046ebca8e211f0785c6becac40
+        with:
+          bundle: ebookread.flatpak
+          manifest-path: build-aux/flatpak/io.github.vulbsti.Ebookread.json
+          cache-key: flatpak-release-${{ github.sha }}
+          upload-artifact: false
+      - name: Name the bundle after the version
+        run: mv ebookread.flatpak "ebookread-${GITHUB_REF_NAME#v}-x86_64.flatpak"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: ebookread-*-x86_64.flatpak
+
+  publish:
+    needs: [deb, flatpak]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum ebookread* > SHA256SUMS && cat SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --depth=1 origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Ebookread ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md --verify-tag

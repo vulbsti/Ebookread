@@ -43,17 +43,37 @@ Built with GTK 4 and Libadwaita. Books are rendered by
 
 ## Install
 
-### Flatpak (any distribution)
-
-Build and install from this repository:
+Run this one command in a terminal:
 
 ```bash
-flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak-builder --user --install --install-deps-from=flathub --force-clean build-dir build-aux/flatpak/io.github.vulbsti.Ebookread.json
-flatpak run io.github.vulbsti.Ebookread
+curl -fsSL https://raw.githubusercontent.com/vulbsti/Ebookread/main/install.sh | bash
 ```
 
-The first build downloads the GNOME 51 SDK, about 1–2 GB. Other GNOME apps share it.
+It picks the right package for your system, downloads it from the
+[latest release](https://github.com/vulbsti/Ebookread/releases/latest), checks it against the
+release checksums, and installs Ebookread with its icon in your applications menu:
+
+| Your system | What you get |
+|---|---|
+| Ubuntu 24.04 or later, Debian 13 or later, and systems based on them (Linux Mint 22, Pop!_OS 24.04, Zorin, elementary…) | The native `.deb` package. It uses your system's GTK, Libadwaita and WebKitGTK, so security updates arrive with your normal system updates. About 14 MB. |
+| Anything else: Fedora, Arch, openSUSE, Ubuntu 22.04, Debian 12… | The Flatpak. The first Flatpak app downloads the shared GNOME runtime once, about 1 GB. If Flatpak wasn't installed yet, log out and back in once for the icon to appear. |
+
+The script asks for your password only to install packages with apt (or to install Flatpak itself).
+Pass options after `bash -s --`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vulbsti/Ebookread/main/install.sh | bash -s -- --flatpak
+```
+
+- `--flatpak` installs the Flatpak even where the `.deb` would work.
+- `--deb` insists on the `.deb`.
+- `--uninstall` removes Ebookread however it was installed. Your library and settings are kept.
+
+To update, run the same command again. The release page also has the files for manual
+installs: `sudo apt install ./ebookread_<version>_all.deb`, or
+`flatpak install --user ./ebookread-<version>-x86_64.flatpak`.
+
+### Where the Flatpak keeps your books
 
 The Flatpak has no access to your files. Every book comes in through your desktop's file portal:
 
@@ -65,34 +85,21 @@ The Flatpak has no access to your files. Every book comes in through your deskto
 
 The portal only grants access to dropped and "Open with" files until you log out, so the
 library keeps its own copy of those. Removing a book from the library also deletes that copy.
-To keep books where they are, use the file picker.
+To keep books where they are, use the file picker. The native package reads books where they
+are in every case.
 
-### Debian and Ubuntu package
+### Building it yourself
 
-For **Ubuntu 24.04 or later** and **Debian 13 or later**, there is a native package that uses
-your system's GTK, Libadwaita and WebKitGTK. WebKitGTK then gets its security updates through
-your normal system updates. Each tagged release attaches the package. To build it yourself:
+From a checkout of this repository:
 
-```bash
-build-aux/deb/build-deb.sh
-```
-```bash
-sudo apt install ./dist/ebookread_0.3.0_all.deb
-```
+- **Native package:** `build-aux/deb/build-deb.sh`, then `sudo apt install ./dist/ebookread_*_all.deb`.
+- **Flatpak:** `flatpak-builder --user --install --install-deps-from=flathub --force-clean build-dir build-aux/flatpak/io.github.vulbsti.Ebookread.json`.
+  The first build downloads the GNOME 51 SDK, about 2.5 GB.
+- **Into `~/.local`, no package:** `./install.sh --source`. Needs Ubuntu 24.04+ or Debian 13+.
+- **Without installing:** `python3 run.py [book]`.
 
-Older releases such as Ubuntu 22.04 and Debian 12 ship GTK and Libadwaita versions that are too
-old. apt will refuse the package there, so use the Flatpak instead.
-
-### From source (current user only)
-
-```bash
-./install.sh
-```
-
-The script installs the system packages it needs (`python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`,
-`gir1.2-webkit-6.0`), then installs Ebookread into `~/.local`. It needs the same Ubuntu or
-Debian versions as the package. To run straight from a checkout without installing, use
-`python3 run.py [book]`.
+Pushing a version tag such as `v0.3.1` builds both packages and publishes the release.
+Make it an annotated tag; its message becomes the release notes.
 
 ## Using it
 

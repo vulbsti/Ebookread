@@ -85,7 +85,7 @@
   </supports>
 
   <releases>
-    <release version="0.3.0" date="2026-11-23">
+    <release version="0.3.0" date="2026-12-12">
       <description>
         <p>A complete rewrite for GNOME.</p>
         <ul>
